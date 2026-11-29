@@ -55,10 +55,13 @@ def make_caption(
     lang: str = "de",
     extra_tags: list[str] | None = None,
     max_tags: int = 7,
+    title: str | None = None,
 ) -> dict:
+    """Caption text for the post (never burned into the video). ``title`` - e.g. what viewers
+    called their clip of this moment - wins over the generic templates."""
     pack = HOOKS.get(lang, HOOKS["de"])
     pool = pack["high"] if hype >= 75 else pack["mid"]
-    hook = pool[index % len(pool)].format(s=streamer)
+    hook = title.strip() if title and title.strip() else pool[index % len(pool)].format(s=streamer)
 
     tags = [streamer] + (extra_tags or []) + pack["tags"]
     seen: set[str] = set()

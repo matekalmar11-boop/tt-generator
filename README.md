@@ -1,54 +1,62 @@
 # tt-generator
 
-Twitch-VOD → vertikale TikTok-Clips (1080×1920, 30 fps, H.264/AAC, −14 LUFS) mit Hook-Text,
-Fortschrittsbalken und fertiger Caption inkl. Hashtags (`#Marli` steht nur in der Caption, nicht im Video).
+Twitch-VOD → kurze, saubere Hochkant-Clips (1080×1920, 30 fps, H.264/AAC) für TikTok / YouTube Shorts.
+**Kein Text, keine Overlays im Video** – nur der Clip. Caption mit `#Marli` & Co. liegt als `.txt` daneben.
 
 ```bash
-pip install -r requirements.txt        # numpy (+ yt-dlp für URLs); ffmpeg muss installiert sein
+pip install -r requirements.txt        # numpy, yt-dlp; ffmpeg muss installiert sein
 
-# Highlights nur anzeigen
-python -m ttgen detect <VOD-URL | video.mp4>
-
-# Clips rendern
-python -m ttgen run <VOD-URL | video.mp4> -n 8 -o out
-python -m ttgen run vod.mp4 --start 1:20:00 --end 2:00:00 --layout split --facecam 1500:700:420:380
+python -m ttgen detect https://www.twitch.tv/marli/v/2943438176          # Momente nur auflisten
+python -m ttgen run    https://www.twitch.tv/marli/v/2943438176 -n 10    # Clips rendern -> ./out
 ```
 
-Ergebnis in `out/`: `clip_01_hype100_00h12m34s.mp4`, passende `.txt` mit Caption, `captions.txt`
-(alle Captions, bestes Highlight zuerst) und `manifest.json` (Zeitstempel, Hype, Hook, Hashtags).
+## Wie die Momente gefunden werden
 
-## Wie die Highlights gefunden werden
+1. **Zuschauer-Clips als Abstimmung.** Jeder Clip, den ein Zuschauer während des Streams erstellt,
+   zeigt: *hier ist was passiert*. Alle Clips, die während des VODs erstellt wurden, werden geladen
+   (Twitch listet unzuverlässig, daher mehrere Durchläufe + Cache).
+2. **Exakte Position per Audio-Abgleich.** Jeder Clip wird per Kreuzkorrelation im VOD-Audio gesucht
+   (Treffer typ. 0,9+, Fehltreffer < 0,2). Der Erstellungszeitpunkt allein liegt oft 10–60 s daneben.
+3. **Momente bündeln & ranken.** Überlappende Clips = ein Moment; dort, wo sich alle überschneiden,
+   liegt die Szene. Rang = Anzahl verschiedener Clipper + Anzahl Clips + Views.
+4. **Schnitt auf die Action.** Im Moment wird der schärfste Lautstärkesprung gesucht (Lachen, Schreien,
+   Reaktion). Der Clip beginnt **0,8 s davor** (`--lead`) und endet, wenn sich die Lage beruhigt –
+   **8–15 s** (`--min-len/--max-len`).
+5. **Bildquelle in bester Qualität.** Deckt ein Zuschauer-Clip den Schnitt ab, wird dessen 1440p-Datei
+   verwendet (das VOD hat oft nur 720p), sonst der VOD-Abschnitt.
+6. **Bildausschnitt folgt der Person.** `crop` (Standard) schneidet 9:16 dort aus, wo sich im Bild
+   am meisten bewegt (oberes Viertel mit Chat-Overlay ignoriert), statt stur in der Mitte.
 
-Keine KI-Modelle, kein Netzwerk – nur Signalverarbeitung:
+Ohne Zuschauer-Clips (lokale Datei, `--signal audio`) wird nur die Lautstärke relativ zum lokalen
+Grundpegel genutzt – deutlich schwächer.
 
-* **Audio-Ausschlag**: Lautstärke gegenüber dem *lokalen* Grundpegel (gleitender Median über 60 s,
-  robuster z-Score). Schreien, Lachen und plötzliche Reaktionen stechen heraus; ein dauerhaft lautes
-  Spiel nicht. Anhaltende Reaktionen (~2 s) schlagen einzelne Klicks.
-* **Chat-Aktivität** (optional, `--chat chat.json`, TwitchDownloader-Export): Nachrichtenrate-Spitzen.
-* Fenster 20–45 s, Peak ca. bei ⅔, Start auf der ruhigsten Stelle in der Nähe (kein Schnitt mitten im Wort),
-  keine Überlappungen. Clips unter 15 % des besten Moments werden verworfen.
+## Ausgabe (`out/`)
 
-**Hype ist relativ zum besten Moment dieses VODs, keine Viral-Prognose.** Es misst „laut und überraschend“,
-nicht „lustig“ oder „gut“. Schau dir die Clips an, bevor du postest.
+`clip_01_00h17m05s.mp4` + `.txt` (Caption), `captions.txt` (alle, bester Moment zuerst),
+`manifest.json` (VOD-Zeit, Länge, Lautstärkesprung, Clipper, Views, Titel der Zuschauer-Clips).
+Gibt es einen brauchbaren Zuschauer-Titel, wird er als Caption verwendet.
 
-## Layouts
+## Optionen
 
-| `--layout` | Aussehen |
-|---|---|
-| `blur` (Standard) | 16:9-Bild mittig über unscharfer, abgedunkelter Kopie |
-| `crop` | Mitte auf 9:16 zugeschnitten (`--focus 0..1` verschiebt den Ausschnitt) |
-| `split` | Gameplay oben, Facecam groß darunter (`--facecam X:Y:W:H` in Quellpixeln) |
-
-Im Bild steht nur der Hook-Text (die ersten 4,5 s) – unten bleibt Platz für nachträgliche Untertitel und TikToks UI.
+| Option | Standard | |
+|---|---|---|
+| `-n` | 10 | Anzahl Clips |
+| `--min-len` / `--max-len` | 8 / 15 | Länge in s |
+| `--lead` | 0,8 | Sekunden vor dem Einsatz der Action |
+| `--start` / `--end` | – | nur Momente in diesem VOD-Bereich |
+| `--layout` | `crop` | `crop`, `blur` (ganzes Bild über Unschärfe), `split` (+ `--facecam X:Y:W:H`) |
+| `--focus` | auto | fester Ausschnitt 0 (links) … 1 (rechts) |
+| `--signal` | `auto` | `clips`, `audio` |
 
 ## Grenzen
 
-* Hooks sind Textvorlagen (Deutsch/Englisch, `--lang`), das Tool versteht den gesprochenen Inhalt nicht.
-  Eigene Hooks: `manifest.json`/`.txt` anpassen oder `ttgen/captions.py` erweitern.
-* Keine automatische Untertitelung (Sprache→Text) und **kein Upload zu TikTok** – das läuft über dein Konto.
-* URL-Modus (`yt-dlp`): lädt nur die Audiospur zur Analyse und danach die gewählten Abschnitte. Das ist
-  gegen echte Twitch-VODs noch nicht getestet; getestet ist der Pfad mit lokalen Dateien.
-* Cliptauglichkeit: Nur Material verwenden, für das du die Rechte bzw. die Erlaubnis des Streamers hast.
+* „Viral“ kann niemand vorhersagen. Das Tool findet Momente, die Zuschauer clippen wollten, und
+  schneidet sie kurz und mit Action am Anfang. Anschauen vor dem Posten.
+* Der Lautstärkesprung findet Reaktionen, aber nicht jeden guten Moment (z. B. trockene Sprüche).
+* Kein Upload zu TikTok/YouTube – das läuft über dein Konto.
+* Benötigte Hosts (eingeschränktes Netzwerk): `www.twitch.tv`, `gql.twitch.tv`, `usher.ttvnw.net`
+  und die Twitch-CDNs für VOD-Segmente und Clips (`*.cloudfront.net`).
+* Nur Material verwenden, für das du die Rechte bzw. die Erlaubnis des Streamers hast.
 
 ## Tests
 
