@@ -156,12 +156,26 @@ def test_silence_is_not_a_highlight():
 
 @needs_ffmpeg
 def test_cut_starts_right_before_the_action(tone_wav):
-    """Burst at 80 s: the cut must start ~0.8 s before it, not 15 s before."""
+    """Burst at 80-85 s after near-silence: the cut opens right on it, not 15 s before."""
     m = Moment(start=0, end=0, window=(70, 90))
     moments.cut_action(m, tone_wav, min_len=8, max_len=15, lead=0.8)
-    assert 78.8 <= m.start <= 79.6
+    assert 79.5 <= m.start <= 80.0
     assert 8 <= m.duration <= 15
     assert m.rise_db > 10
+
+
+@needs_ffmpeg
+def test_cut_ignores_noise_gate_silence(tmp_path):
+    """Talking with gated (digitally silent) pauses + one loud reaction at 40 s: the cut must open on the
+    reaction, not on the first phrase after an arbitrary pause, and the jump must stay physical."""
+    wav = tmp_path / "gated.wav"
+    talk = "between(mod(t,4),0,2.5)"  # 2.5 s phrases, 1.5 s of exact silence
+    ffmpeg("-f", "lavfi", "-i", f"anoisesrc=d=60:c=pink:a=0.05:r=16000,volume='{talk}*(1+5*between(t,40,43))':eval=frame",
+           str(wav))
+    m = Moment(start=0, end=0, window=(25, 50))
+    moments.cut_action(m, wav)
+    assert 39.6 <= m.start <= 40.1
+    assert 0 < m.rise_db < 40
 
 
 @needs_ffmpeg

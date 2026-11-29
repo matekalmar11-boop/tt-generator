@@ -163,36 +163,53 @@ def _levels(wave: np.ndarray, sr: int, hop: float) -> np.ndarray:
     return 20 * np.log10(np.sqrt(np.mean(frames.astype(np.float64) ** 2, axis=1)) + 1e-9)
 
 
+FLOOR_DB = -60.0  # noise gates produce exact digital silence (-inf dB); clamp it
+PAUSE_DB = -45.0  # below this: nobody is talking
+
+
+def _forward_power_db(lv: np.ndarray, n: int) -> np.ndarray:
+    """Energy-average level of lv[i:i+n] for every i (len(lv) - n + 1 values)."""
+    p = np.concatenate([[0.0], np.cumsum(10 ** (lv / 10))])
+    return 10 * np.log10((p[n:] - p[:-n]) / n + 1e-12)
+
+
 def cut_action(m: Moment, vod_audio: Path, min_len: float = 8.0, max_len: float = 15.0,
                lead: float = 0.8) -> Moment:
-    """Start ``lead`` s before the sharpest audio jump in the moment window, end when it calms down."""
-    lo, hi = m.window
-    ctx = 4.0
-    a0 = max(lo - ctx, 0)
-    lv = _levels(decode(vod_audio, start=a0, duration=(hi - a0) + max_len + ctx), ALIGN_SR, FINE_HOP)
-    k = lambda s: int(round(s / FINE_HOP))  # noqa: E731
-    pre, post = k(3.0), k(1.5)
+    """Cut so the clip opens on the climax of the moment.
 
-    best_t, best_rise = None, -np.inf
-    for i in range(max(k(lo - a0), pre), min(k(hi - a0), len(lv) - post)):
-        rise = lv[i : i + post].mean() - lv[i - pre : i].mean()
-        if rise > best_rise:
-            best_t, best_rise = i, rise
-    if best_t is None:
-        m.start, m.end, m.rise_db = hi - 12, hi, 0.0
+    * climax = the loudest 2 s inside the moment window (laughing, shouting, reacting)
+    * start  = where the phrase leading into it begins - right after the last speech pause, so
+      there is no dead air - or ``lead`` s before the climax when there is no pause
+    * end    = first speech pause after ``min_len`` (clean cut), at the latest ``max_len``
+    """
+    lo, hi = m.window
+    a0 = max(lo - 5.0, 0)
+    lv = _levels(decode(vod_audio, start=a0, duration=(hi - a0) + max_len + 3), ALIGN_SR, FINE_HOP)
+    lv = np.maximum(lv, FLOOR_DB)
+    k = lambda s: int(round(s / FINE_HOP))  # noqa: E731
+    fwd = _forward_power_db(lv, k(2.0))
+    i_lo, i_hi = k(lo - a0), min(k(hi - a0), len(fwd) - 1)
+    if i_hi <= i_lo:
+        m.start, m.end, m.rise_db = max(hi - 12, 0), hi, 0.0
         return m
 
-    onset = a0 + best_t * FINE_HOP
-    base = lv[best_t - pre : best_t].mean()
-    peak = lv[best_t : best_t + k(max_len)].max()
-    start = max(onset - lead, 0)
-    end = start + max_len
-    calm = base + 0.35 * (peak - base)
-    for i in range(best_t + k(min_len - lead), min(best_t + k(max_len), len(lv) - post)):
-        if lv[i : i + post].mean() < calm:  # reaction is over
-            end = a0 + i * FINE_HOP + 0.6
+    peak = i_lo + int(np.argmax(fwd[i_lo : i_hi + 1]))
+    quiet = lv < PAUSE_DB
+    onset, after_pause = peak, False
+    for j in range(peak, max(peak - k(4.0), k(0.3)), -1):  # pause that ends right before the climax
+        if not quiet[j] and quiet[j - k(0.3) : j].all():
+            onset, after_pause = j, True
             break
-    m.start, m.end, m.rise_db = start, min(max(end, start + min_len), start + max_len), float(best_rise)
+    start_i = max(onset - (k(0.15) if after_pause else k(lead)), 0)
+
+    end_i = start_i + k(max_len)
+    for j in range(start_i + k(min_len), min(start_i + k(max_len), len(lv) - k(0.4))):
+        if quiet[j : j + k(0.4)].all():
+            end_i = j + k(0.2)
+            break
+    m.start = a0 + start_i * FINE_HOP
+    m.end = a0 + min(max(end_i, start_i + k(min_len)), start_i + k(max_len)) * FINE_HOP
+    m.rise_db = float(fwd[peak] - np.median(lv[i_lo : i_hi + 1]))  # climax vs. typical level here
     return m
 
 

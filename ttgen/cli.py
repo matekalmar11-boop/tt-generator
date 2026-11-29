@@ -137,7 +137,7 @@ def main(argv: list[str] | None = None) -> int:
     for i, m in enumerate(picked, 1):
         who = f"{m.clippers} clipper(s), {m.views} views" if m.clips else "audio only"
         title = m.best_title() or ""
-        print(f"  #{i:<2} {stamp(m.start)}  {m.duration:4.1f}s  jump {m.rise_db:+5.1f} dB  {who:28s} {title[:40]}")
+        print(f"  #{i:<2} {stamp(m.start)}  {m.duration:4.1f}s  climax {m.rise_db:+5.1f} dB  {who:28s} {title[:40]}")
     if args.cmd == "detect":
         return 0
 
