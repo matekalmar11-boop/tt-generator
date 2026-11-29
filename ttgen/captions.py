@@ -75,5 +75,4 @@ def make_caption(
         "hook": hook,
         "hashtags": hashtags,
         "caption": f"{hook} {emoji} {' '.join(hashtags)}",
-        "watermark": f"#{streamer.lstrip('#')}",
     }

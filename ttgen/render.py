@@ -16,7 +16,6 @@ FONT_CANDIDATES = [
 ]
 # TikTok's UI covers roughly the bottom 20 % and the right edge, so text sits above that.
 HOOK_Y = 210
-TAG_Y = H - 560
 TEXT_BAND = 360  # 'split' layout: black band above the gameplay block, holds the hook
 SPLIT_HOOK_Y = 150  # below TikTok's top tabs
 
@@ -67,7 +66,6 @@ def render_clip(
     duration: float,
     out: str | Path,
     hook: str,
-    tag: str,
     layout: str = "blur",
     facecam: tuple[int, int, int, int] | None = None,
     focus: float = 0.5,
@@ -81,8 +79,7 @@ def render_clip(
     fontfile = _esc(find_font(font))
 
     # drawtext reads from files, so no quoting problems with ' : % in the hook
-    hook_file, tag_file = work / f"{out.stem}.hook.txt", work / f"{out.stem}.tag.txt"
-    tag_file.write_text(tag, encoding="utf-8")
+    hook_file = work / f"{out.stem}.hook.txt"
 
     wrapped = textwrap.fill(hook.upper(), width=15)
     hook_file.write_text(wrapped, encoding="utf-8")
@@ -93,8 +90,7 @@ def render_clip(
     graph = (
         f"{_background_layout(layout, facecam, focus)};"
         f"[base]drawtext=textfile='{_esc(hook_file.name)}':fontsize={fontsize}:line_spacing=14:y={hook_y}:{style}:"
-        f"enable='lt(t,4.5)',"
-        f"drawtext=textfile='{_esc(tag_file.name)}':fontsize=70:y={TAG_Y}:{style}[txt];"
+        f"enable='lt(t,4.5)'[txt];"
         # progress bar: a white strip sliding in from the left (drawbox can't see time)
         f"color=c=white@0.9:s={W}x12:r=30:d={duration:.3f}[bar];"
         f"[txt][bar]overlay=x='-w+w*t/{duration:.3f}':y=0[v]"

@@ -62,7 +62,7 @@ def build_parser() -> argparse.ArgumentParser:
         s.add_argument("--workdir", default="work", help="downloads / temp files (default ./work)")
         if name == "run":
             s.add_argument("-o", "--out", default="out", help="output folder (default ./out)")
-            s.add_argument("--streamer", default="Marli", help="name used in hooks and the #hashtag")
+            s.add_argument("--streamer", default="Marli", help="name used in hooks and the caption hashtag")
             s.add_argument("--lang", choices=["de", "en"], default="de")
             s.add_argument("--tags", nargs="*", default=[], help="extra hashtags (without #)")
             s.add_argument("--layout", choices=["blur", "crop", "split"], default="blur")
@@ -124,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
             src, ss = analysis_src, c.start
         print(f"[{i}/{len(clips)}] rendering {name}.mp4 - \"{cap['hook']}\"")
         path = render_clip(
-            src, ss, c.duration, out / f"{name}.mp4", cap["hook"], cap["watermark"],
+            src, ss, c.duration, out / f"{name}.mp4", cap["hook"],
             args.layout, args.facecam, args.focus, args.font, workdir=workdir / "text",
         )
         (out / f"{name}.txt").write_text(cap["caption"] + "\n", encoding="utf-8")

@@ -67,7 +67,7 @@ def test_caption_leads_with_streamer_tag_and_dedupes():
     assert [t.lower() for t in cap["hashtags"]].count("#marli") == 1
     assert len(cap["hashtags"]) <= 7
     assert "Marli" in cap["hook"] and cap["caption"].endswith(" ".join(cap["hashtags"]))
-    assert cap["watermark"] == "#Marli"
+    assert "watermark" not in cap  # the hashtag belongs in the caption, never burned into the video
 
 
 def test_picks_never_overlap_and_respect_length_bounds():
@@ -126,7 +126,7 @@ def test_detects_known_bursts_in_order(tone_wav):
 def test_render_is_1080x1920_with_audio(tiny_video, tmp_path, layout, extra):
     # hook with characters that break naive drawtext quoting
     out = render_clip(
-        tiny_video, 1.0, 6.0, tmp_path / f"{layout}.mp4", "It's 100%: nicht schlecht, oder?", "#Marli",
+        tiny_video, 1.0, 6.0, tmp_path / f"{layout}.mp4", "It's 100%: nicht schlecht, oder?",
         layout=layout, workdir=tmp_path / "w", **extra,
     )
     info = json.loads(subprocess.run(
@@ -142,7 +142,7 @@ def test_render_is_1080x1920_with_audio(tiny_video, tmp_path, layout, extra):
 @needs_ffmpeg
 def test_split_requires_facecam(tiny_video, tmp_path):
     with pytest.raises(ValueError, match="facecam"):
-        render_clip(tiny_video, 0, 3, tmp_path / "x.mp4", "hi", "#Marli", layout="split", workdir=tmp_path / "w")
+        render_clip(tiny_video, 0, 3, tmp_path / "x.mp4", "hi", layout="split", workdir=tmp_path / "w")
 
 
 @needs_ffmpeg

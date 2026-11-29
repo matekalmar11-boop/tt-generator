@@ -1,7 +1,7 @@
 # tt-generator
 
 Twitch-VOD → vertikale TikTok-Clips (1080×1920, 30 fps, H.264/AAC, −14 LUFS) mit Hook-Text,
-`#Marli`-Wasserzeichen, Fortschrittsbalken und fertiger Caption inkl. Hashtags.
+Fortschrittsbalken und fertiger Caption inkl. Hashtags (`#Marli` steht nur in der Caption, nicht im Video).
 
 ```bash
 pip install -r requirements.txt        # numpy (+ yt-dlp für URLs); ffmpeg muss installiert sein
@@ -39,7 +39,7 @@ nicht „lustig“ oder „gut“. Schau dir die Clips an, bevor du postest.
 | `crop` | Mitte auf 9:16 zugeschnitten (`--focus 0..1` verschiebt den Ausschnitt) |
 | `split` | Gameplay oben, Facecam groß darunter (`--facecam X:Y:W:H` in Quellpixeln) |
 
-Text bleibt in TikToks Safe-Zone (oben Tabs, unten Caption/UI).
+Im Bild steht nur der Hook-Text (die ersten 4,5 s) – unten bleibt Platz für nachträgliche Untertitel und TikToks UI.
 
 ## Grenzen
 
