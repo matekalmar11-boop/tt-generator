@@ -1,0 +1,3 @@
+numpy>=1.26
+yt-dlp  # only needed when passing a Twitch URL instead of a local file
+pytest  # tests

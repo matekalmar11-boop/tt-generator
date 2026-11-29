@@ -1,0 +1,9 @@
+__pycache__/
+.pytest_cache/
+out/
+work/
+*.mp4
+*.mkv
+*.ts
+*.m4a
+*.wav
