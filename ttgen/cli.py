@@ -64,6 +64,8 @@ def build_parser() -> argparse.ArgumentParser:
         s.add_argument("--end", type=parse_time, help="only use moments before this VOD time")
         s.add_argument("--chat", help="chat log JSON (TwitchDownloader export), audio signal only")
         s.add_argument("--workdir", default="work", help="downloads / cache (default ./work)")
+        s.add_argument("--refresh-clips", action="store_true",
+                       help="re-list viewer clips from Twitch even if a cached list exists (finds newer clips)")
         if name == "run":
             s.add_argument("-o", "--out", default="out", help="output folder (default ./out)")
             s.add_argument("--streamer", default="Marli", help="name for the caption hashtag")
@@ -93,7 +95,7 @@ def find_moments(args, audio: Path, info: dict | None, vdir: Path) -> list[Momen
     found: list[Moment] = []
     if info and args.signal in ("auto", "clips"):
         print("Looking up viewer clips of this stream ...")
-        vclips = moments.clips_for_vod(info, cache=vdir / "clip_list.json")
+        vclips = moments.clips_for_vod(info, cache=vdir / "clip_list.json", refresh=args.refresh_clips)
         print(f"  {len(vclips)} clips were made while this VOD was live")
         if vclips:
             print("  locating each one in the VOD (audio match) ...")
@@ -110,6 +112,7 @@ def find_moments(args, audio: Path, info: dict | None, vdir: Path) -> list[Momen
     found = [m for m in found if m.window[0] >= lo - 5 and m.window[1] <= hi + 5]
     for m in found:
         moments.cut_action(m, audio, args.min_len, args.max_len, args.lead)
+    args.generic_titles = moments.generic_titles(found)
     return moments.rank(found, args.count)
 
 
@@ -136,7 +139,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"\n{len(picked)} moments (best first):")
     for i, m in enumerate(picked, 1):
         who = f"{m.clippers} clipper(s), {m.views} views" if m.clips else "audio only"
-        title = m.best_title() or ""
+        title = m.best_title(args.generic_titles) or ""
         print(f"  #{i:<2} {stamp(m.start)}  {m.duration:4.1f}s  climax {m.rise_db:+5.1f} dB  {who:28s} {title[:40]}")
     if args.cmd == "detect":
         return 0
@@ -159,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[{i}/{len(picked)}] {name}.mp4  ({origin})")
         path, focus = render_clip(src, ss, m.duration, out / f"{name}.mp4", args.layout, args.facecam, args.focus)
 
-        cap = make_caption(args.streamer, m.hype, i - 1, args.lang, args.tags, title=m.best_title())
+        cap = make_caption(args.streamer, m.hype, i - 1, args.lang, args.tags, title=m.best_title(args.generic_titles))
         (out / f"{name}.txt").write_text(cap["caption"] + "\n", encoding="utf-8")
         manifest.append({
             "file": path.name, "vod_start": round(m.start, 2), "vod_end": round(m.end, 2),

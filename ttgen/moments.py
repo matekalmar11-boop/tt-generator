@@ -62,31 +62,45 @@ class Moment:
     def views(self) -> int:
         return sum(c.views for c in self.clips)
 
-    def best_title(self) -> str | None:
-        """Most common meaningful viewer title - good caption material."""
+    def best_title(self, generic: set[str] | frozenset = frozenset()) -> str | None:
+        """Most common meaningful viewer title - good caption material.
+        ``generic``: lower-cased titles to ignore (see :func:`generic_titles`)."""
         counts: dict[str, int] = {}
         for c in self.clips:
             t = c.title.strip()
-            if len(t) >= 4 and t.lower() not in JUNK_TITLES:
+            if (len(t) >= 4 and t.lower() not in JUNK_TITLES and t.lower() not in generic
+                    and any(v in t.lower() for v in "aeiouäöüy")):  # 'jfkf' = keyboard mash
                 counts[t] = counts.get(t, 0) + c.views + 1
         return max(counts, key=counts.get) if counts else None
+
+
+def generic_titles(moments: list[Moment], min_moments: int = 3) -> set[str]:
+    """Titles used for many different moments (a clipper's standard title) say nothing about any of them."""
+    seen: dict[str, int] = {}
+    for m in moments:
+        for t in {c.title.strip().lower() for c in m.clips}:
+            seen[t] = seen.get(t, 0) + 1
+    return {t for t, n in seen.items() if n >= min_moments}
 
 
 # --------------------------------------------------------------------------- viewer clips
 
 
-def clips_for_vod(info: dict, cache: Path | None = None, passes: int = 4) -> list[ViewerClip]:
+def clips_for_vod(info: dict, cache: Path | None = None, passes: int = 4, refresh: bool = False) -> list[ViewerClip]:
     """All viewer clips created while this VOD was live.
 
     Twitch's clip listing often stops paging early (same request: 578, 120, 80 entries), so it is
     fetched several times and merged - and merged with earlier runs via ``cache`` - until a pass
-    brings nothing new.
+    brings nothing new. With a cache and no ``refresh`` the cached list is used as is, so re-runs
+    pick the same moments.
     """
     t0, dur = int(info["timestamp"]), float(info["duration"])
     in_vod = lambda e: e.get("timestamp") and t0 <= e["timestamp"] <= t0 + dur + 300  # noqa: E731
     found: dict[str, dict] = {}
     if cache and cache.exists():
-        found = {e["id"]: e for e in json.loads(cache.read_text()) if in_vod(e)}
+        found = {str(e["id"]): e for e in json.loads(cache.read_text()) if in_vod(e)}
+        if found and not refresh:
+            passes = 0
     for i in range(passes):
         try:
             entries = fetch.list_clips(info["channel"], fetch.clip_range_for(t0))

@@ -239,3 +239,14 @@ def test_cli_detect_on_local_file_uses_audio(tone_wav, capsys):
     assert main(["detect", str(tone_wav), "-n", "3"]) == 0
     out = capsys.readouterr().out
     assert "2 moments" in out and "audio only" in out
+
+
+def test_generic_clipper_titles_are_not_used_as_captions():
+    farm = "petite streamerin reagiert"
+    ms = [Moment(start=i * 100, end=i * 100 + 10, window=(i * 100, i * 100 + 10),
+                 clips=[vclip(f"{i}a", i * 100, 30, farm, 50), vclip(f"{i}b", i * 100, 30, f"real {i}", 1)])
+          for i in range(3)]
+    generic = moments.generic_titles(ms)
+    assert generic == {farm}
+    assert ms[0].best_title(generic) == "real 0"
+    assert ms[0].best_title() == farm  # without the filter the most viewed title wins
